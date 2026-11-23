@@ -4,6 +4,45 @@
 
 **Windows 本地材质与 HDR 环境管理器，连接 Blender 和 SketchUp。无需账号，不上传你的素材。**
 
+[下载 SS 1.8.2 Windows 安装器](https://github.com/XXLDinosaur/SurfaceStudio/releases/download/v1.8.2/SurfaceStudio-Setup.exe) · [1.8.2 发布说明与插件](https://github.com/XXLDinosaur/SurfaceStudio/releases/tag/v1.8.2)
+
+## Agent 自动配材质 · Blender 实测
+
+一张桌子有五个独立网格。如果要求桌面用浅橡木、四条腿用黑色涂层，Agent 能从本地 SS 图库挑出合适的材质，并赋给对应部件吗？下面是用 **Blender 4.2.4 LTS、SS 本地 HTTP 接口和 MCP 测试客户端**跑出的结果。**SS 1.8.2 安装包提供本地 HTTP 接口，MCP 工具目前处于原型验证阶段。**
+
+| 空材质槽对照 | 自动配材质后 |
+| :---: | :---: |
+| ![同一张桌子的空材质槽对照，桌面和四条腿均为默认灰白色](docs/images/agent-materials/table-unassigned.png) | ![Cycles 实际渲染，浅橡木纹理覆盖桌面，黑色涂层覆盖四条桌腿](docs/images/agent-materials/table-assigned.png) |
+
+两张图使用同一模型、相机和灯光。左图在独立场景中清空五个部件的材质槽后渲染；右图来自赋材质后保存并重新打开的 `.blend` 工程。
+
+1. **读部件。** 测试脚本从 Blender 读取选中网格的尺寸和材质槽。客户端按长宽高区分出一块 155 × 81 × 4.8 cm 的桌面和四根 73.2 cm 高的支撑件。这个规则针对已拆分的桌子模型。
+2. **从图库挑材质。** 客户端在“木材”和“金属”分类中查找候选，检查颜色、法线和粗糙度贴图，再按预设色调比较颜色图。其中两份候选都叫 `Oak Veneer`，客户端按颜色图选定具体素材，并保留它的 ID。最终选中橡木饰面 `Oak Veneer` 和黑色涂层 `Ceramic Coating - Black`。
+3. **分两次赋予。** 原型先选桌面，再选四条腿。每次提交前核对 Blender 会话、目标对象和当前选择，测试中一次使用过期选择的请求被拒绝。两次有效请求都由 Blender 插件执行并返回成功。
+
+在保存的工程里逐件核对，五个部件均引用预期的颜色图，法线和粗糙度也已接入着色器。两次撤销依次恢复了桌腿和桌面的原状态。此次测试使用预设的材质要求和尺寸规则；自由文字理解、任意模型识别及 SketchUp 自动配材质仍待验证。
+
+<details>
+<summary>在自己的电脑上试试：让 Agent 从 SS 查找橡木材质</summary>
+
+打开 SS，配置并扫描本地材质库。让具有本机终端权限的 Agent 在 **SS 安装目录**运行下面的 PowerShell。它会从当前 SS 实例查找名称含 `oak` 或“橡木”的素材，并列出前五个候选的名称、分类和 ID。
+
+```powershell
+$service = Get-Content -LiteralPath '.\data\service.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+$base = 'http://127.0.0.1:' + $service.port
+$health = Invoke-RestMethod "$base/api/health" -TimeoutSec 5
+if ($health.app -ne 'Surface Studio' -or !$health.ready -or $health.instance -cne $service.instance) {
+    throw '请打开 SS，并在当前安装目录重新运行。'
+}
+$library = Invoke-RestMethod "$base/api/library" -TimeoutSec 60
+$library.assets | Where-Object { $_.name -match 'oak|橡木' } |
+    Select-Object -First 5 name, categoryZh, id
+```
+
+结果取决于自己的图库。此示例只读取索引。开发 Agent 接入时，可用候选的 `id` 和 `preview` 请求 `GET /api/image` 查看缩略图，再由已连接的 Blender 插件给当前选区赋材质。
+
+</details>
+
 ## 1.8.1 · 内置导入检查、预览纠正与自动分类
 
 [下载 Windows 安装器](https://github.com/XXLDinosaur/SurfaceStudio/releases/download/v1.8.1/SurfaceStudio-Setup.exe) · [软件、插件与校验文件](https://github.com/XXLDinosaur/SurfaceStudio/releases/tag/v1.8.1)
